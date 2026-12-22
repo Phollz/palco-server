@@ -1,0 +1,17 @@
+# Configuração da Render (New > Blueprint). O servidor guarda as salas na memória: rode uma única instância.
+services:
+  - type: web
+    name: palco
+    runtime: node
+    plan: free
+    region: virginia # a mais perto do Brasil; não dá para trocar depois de criar
+    rootDir: server
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_VERSION
+        value: 24.24.0
+      - key: CLIENT_IP_HEADER
+        value: cf-connecting-ip
