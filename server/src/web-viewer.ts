@@ -8,7 +8,8 @@ const DEFAULT_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..
 
 const CONTENT_SECURITY_POLICY = [
   "default-src 'none'",
-  "script-src 'self'",
+  // O filtro de ruído da chamada é WebAssembly; isto libera só ele, e nenhum script de texto.
+  "script-src 'self' 'wasm-unsafe-eval'",
   "style-src 'self'",
   "img-src 'self' data:",
   "media-src 'self' blob: mediastream:",
@@ -37,7 +38,7 @@ export const serveWebViewer = (http: Express, root = DEFAULT_ROOT): void => {
   };
 
   http.get('/', (_request, response) => response.redirect('/watch'));
-  http.get(['/watch', '/watch/:roomCode'], (_request, response) => sendPage(response));
+  http.get(['/watch', '/watch/:roomCode', '/call', '/call/:roomCode'], (_request, response) => sendPage(response));
   // O nome de cada arquivo muda junto com o conteúdo, então pode ficar guardado para sempre.
   http.use('/assets', express.static(path.join(root, 'assets'), {
     index: false,

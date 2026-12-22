@@ -75,6 +75,11 @@ export class Client {
     }, type);
   }
 
+  /** O que sobrou na fila, sem a conversa, que chega a qualquer momento. */
+  beyondChat(): ServerMessage[] {
+    return this.received.filter(({ type }) => !type.startsWith('chat:'));
+  }
+
   closed(): Promise<number> {
     return this.until(() => this.closeCode ?? undefined, 'fechamento');
   }
@@ -98,4 +103,18 @@ export const requestJoin = async (url: string, code: string, nickname = 'Ana', p
   const viewer = await Client.open(url);
   viewer.send({ type: 'join-room', code, password, nickname });
   return viewer;
+};
+
+/** Uma chamada com o dono dentro. Cada pessoa nova recebe o retrato da sala. */
+export const createCall = async (url: string, { password = null as string | null, max = 8, autoApprove = true } = {}) => {
+  const owner = await Client.open(url);
+  owner.send({ type: 'create-call', password, nickname: 'Dona', maxParticipants: max, autoApprove });
+  const { resumeToken } = await owner.next('join-pending');
+  return { owner, resumeToken, room: await owner.next('call-room') };
+};
+
+export const joinCall = async (url: string, code: string, nickname: string, password: string | null = null) => {
+  const client = await Client.open(url);
+  client.send({ type: 'join-call', code, password, nickname });
+  return client;
 };

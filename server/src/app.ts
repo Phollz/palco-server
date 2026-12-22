@@ -5,9 +5,9 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import type { Config } from './config.js';
 import { buildIceServers } from './ice.js';
 import { silentLogger, type Logger } from './log.js';
-import { parseClientMessage, type ClientMessage, type IceResponse, type RoomClosedReason, type ServerMessage } from './protocol.js';
+import { CHAT_BURST, CHAT_WINDOW_MS, cleanChatText, MAX_CHAT_LENGTH, parseClientMessage, type ChatEvent, type ClientMessage, type IceResponse, type RoomClosedReason, type ServerMessage } from './protocol.js';
 import { RateLimiter } from './rate-limit.js';
-import { approvedCount, checkPassword, MAX_PENDING, MAX_PENDING_PER_IP, newId, newToken, pendingCount, RoomStore, type Room } from './rooms.js';
+import { approvedCount, audience, checkPassword, MAX_PENDING, MAX_PENDING_PER_IP, newId, newToken, pendingCount, remember, RoomStore, type Room } from './rooms.js';
 import { serveWebViewer } from './web-viewer.js';
 
 const MINUTE = 60_000;
@@ -34,7 +34,7 @@ const PENDING_TIMEOUT_MS = 3 * MINUTE;
 const GOODBYE_CODES: readonly number[] = [1000, 1001, 1005];
 
 export type AppOptions = {
-  limits?: { creates?: number; joins?: number; failures?: number; messagesPerSecond?: number };
+  limits?: { creates?: number; joins?: number; failures?: number; messagesPerSecond?: number; shares?: number };
   heartbeatMs?: number;
   resumeGraceMs?: number;
   pendingTimeoutMs?: number;
@@ -50,12 +50,15 @@ type Session = {
   ip: string;
   /** null enquanto a pessoa está fora, dentro do prazo para voltar. */
   socket: WebSocket | null;
-  role: 'none' | 'host' | 'viewer';
+  /** member: participante de uma chamada, inclusive o dono dela. */
+  role: 'none' | 'host' | 'viewer' | 'member';
   room: Room | null;
   iceToken: string | null;
   /** Última configuração de rede entregue a esta pessoa. */
   ice?: { at: number; body: Promise<IceResponse> } | undefined;
   resumeToken: string | null;
+  /** Quando saíram as últimas mensagens de chat. */
+  chatTimes: number[];
   grace: ReturnType<typeof setTimeout> | undefined;
 };
 
@@ -94,6 +97,8 @@ export const createApp = (config: Config, options: AppOptions = {}): App => {
   const creates = new RateLimiter(options.limits?.creates ?? 20, 10 * MINUTE);
   const joins = new RateLimiter(options.limits?.joins ?? 20, MINUTE);
   const failures = new RateLimiter(options.limits?.failures ?? 8, 10 * MINUTE);
+  /** Cada começo e cada fim de transmissão vira um aviso no chat: sem limite, eles apagariam a conversa. */
+  const shares = new RateLimiter(options.limits?.shares ?? 6, MINUTE / 2);
   /** Senhas erradas em uma sala, somando todo mundo: só alguém insistindo com muitas conexões chega aqui. */
   const roomFailures = new RateLimiter(MAX_ROOM_FAILURES, 10 * MINUTE);
   /** Quem o host já recusou ou expulsou várias vezes para de poder tocar o aviso dele. */
@@ -197,6 +202,72 @@ export const createApp = (config: Config, options: AppOptions = {}): App => {
     if (!session.socket) sessions.delete(session.id);
   };
 
+  const announce = (room: Room, event: ChatEvent, name: string): void => {
+    if (!room.hasChat) return;
+    const entry = remember(room, { kind: 'event', event, name });
+    for (const person of audience(room)) person.send({ type: 'chat:message', entry });
+  };
+
+  const sendHistory = (session: Session, room: Room): void => {
+    if (room.hasChat) send(session, { type: 'chat:history', self: session.id, entries: room.chat });
+  };
+
+  /** Só chega aqui quem já foi aceito na sala. O texto é a única coisa que vem de quem escreve. */
+  const chat = (session: Session, room: Room, raw: string): void => {
+    if (!room.hasChat) return send(session, { type: 'error', code: 'not-allowed' });
+    const text = cleanChatText(raw);
+    if (!text || text.length > MAX_CHAT_LENGTH) return send(session, { type: 'error', code: 'chat-invalid' });
+    const now = Date.now();
+    session.chatTimes = session.chatTimes.filter((at) => now - at < CHAT_WINDOW_MS);
+    const [oldest] = session.chatTimes;
+    if (oldest !== undefined && session.chatTimes.length >= CHAT_BURST) {
+      return send(session, { type: 'error', code: 'chat-rate-limited', retryAfterSeconds: Math.max(1, Math.ceil((oldest + CHAT_WINDOW_MS - now) / 1000)) });
+    }
+    session.chatTimes.push(now);
+    const senderName = room.viewers.get(session.id)?.nickname ?? room.host.nickname;
+    const entry = remember(room, { kind: 'message', senderId: session.id, senderName, text });
+    for (const person of audience(room)) person.send({ type: 'chat:message', entry });
+  };
+
+  /** Manda a cada participante a chamada como ela está agora. */
+  const syncCall = (room: Room): void => {
+    const people = [...room.viewers.values()];
+    const members = people.flatMap(({ id, nickname, approved, muted, deafened }) => (approved ? [{ id, nickname, muted, deafened, online: Boolean(sessions.get(id)?.socket) }] : []));
+    const waiting = people.flatMap(({ id, nickname, approved }) => (approved ? [] : [{ id, nickname }]));
+    for (const { id } of members) {
+      const session = sessions.get(id);
+      if (!session?.iceToken) continue;
+      send(session, {
+        type: 'call-room',
+        code: room.code,
+        self: id,
+        owner: room.host.id,
+        hasPassword: room.password !== null,
+        maxParticipants: room.maxViewers,
+        locked: room.locked,
+        autoApprove: room.autoApprove,
+        sharer: room.sharer,
+        members,
+        waiting: id === room.host.id ? waiting : [],
+        iceToken: session.iceToken,
+      });
+    }
+  };
+
+  /** Põe na chamada quem estava na porta. Devolve false se ela encheu. */
+  const admit = (room: Room, id: string): boolean => {
+    const viewer = room.viewers.get(id);
+    const session = sessions.get(id);
+    if (!viewer || !session || viewer.approved) return true;
+    if (approvedCount(room) >= room.maxViewers) return false;
+    viewer.approved = true;
+    grantToken(session);
+    syncCall(room);
+    sendHistory(session, room);
+    announce(room, 'joined', viewer.nickname);
+    return true;
+  };
+
   const closeRoom = (room: Room, reason: RoomClosedReason): void => {
     const members = [...room.viewers.values()];
     const host = sessions.get(room.host.id);
@@ -217,13 +288,27 @@ export const createApp = (config: Config, options: AppOptions = {}): App => {
     if (notice) viewer.send(notice);
     const session = sessions.get(viewerId);
     if (session) detach(session);
+    if (room.sharer === viewerId) room.sharer = null;
+    if (viewer.approved) announce(room, 'left', viewer.nickname);
     return true;
+  };
+
+  /** A chamada continua sem quem saiu. Se era o dono, o posto vai para quem está há mais tempo. */
+  const leaveCall = (room: Room, id: string, notice: ServerMessage | null): void => {
+    removeViewer(room, id, notice);
+    const inside = [...room.viewers.values()].filter(({ approved }) => approved);
+    if (inside.length === 0) return closeRoom(room, 'host-ended');
+    if (room.host.id === id) room.host = inside.find((member) => sessions.get(member.id)?.socket) ?? (inside[0] as Room['host']);
+    if (room.autoApprove) for (const viewer of [...room.viewers.values()]) if (!viewer.approved && !admit(room, viewer.id)) break;
+    syncCall(room);
   };
 
   const leave = (session: Session, reason: RoomClosedReason): void => {
     const room = session.room;
     if (!room) return;
-    if (session.role === 'host') {
+    if (session.role === 'member') {
+      leaveCall(room, session.id, null);
+    } else if (session.role === 'host') {
       closeRoom(room, reason);
     } else {
       removeViewer(room, session.id, null);
@@ -234,14 +319,14 @@ export const createApp = (config: Config, options: AppOptions = {}): App => {
   /** Quem abusa da conexão perde o lugar na hora, sem prazo para voltar. O host, dono da sala, ainda pode retomar. */
   const expel = (session: Session, reason: string): void => {
     log.warn('conexao.expulsa', { papel: session.role, motivo: reason });
-    if (session.role === 'viewer') leave(session, 'host-disconnected');
+    if (session.role === 'viewer' || session.role === 'member') leave(session, 'host-disconnected');
     const { socket } = session;
     socket?.close(1008, reason);
     // Quem não responde ao fechamento seguraria a conexão por mais 30 s.
     setTimeout(() => socket?.terminate(), EXPEL_GRACE_MS).unref();
   };
 
-  const joinRoom = (session: Session, message: Extract<ClientMessage, { type: 'join-room' }>): void => {
+  const joinRoom = (session: Session, message: Extract<ClientMessage, { type: 'join-room' | 'join-call' }>): void => {
     const room = rooms.find(message.code);
     const key = `${room?.id} ${session.ip}`;
     const wait = joins.hit(session.ip) || (room ? failures.blockedFor(key) || roomFailures.blockedFor(room.id) || refusals.blockedFor(key) : 0);
@@ -258,22 +343,30 @@ export const createApp = (config: Config, options: AppOptions = {}): App => {
       return send(session, { type: 'error', code: 'invalid-credentials' });
     }
     failures.clear(key);
+    if (room.kind !== (message.type === 'join-call' ? 'call' : 'live')) return send(session, { type: 'error', code: 'invalid-credentials', kind: room.kind });
     if (room.locked) return send(session, { type: 'error', code: 'room-locked' });
     const fromSameIp = [...room.viewers.values()].filter(({ id, approved }) => !approved && sessions.get(id)?.ip === session.ip).length;
     if (fromSameIp >= MAX_PENDING_PER_IP) return send(session, { type: 'error', code: 'rate-limited', retryAfterSeconds: 60 });
     if (approvedCount(room) >= room.maxViewers || pendingCount(room) >= MAX_PENDING) {
       return send(session, { type: 'error', code: 'room-full' });
     }
-    session.role = 'viewer';
+    session.role = room.kind === 'call' ? 'member' : 'viewer';
     session.room = room;
     room.viewers.set(session.id, {
       id: session.id,
       nickname: message.nickname,
       approved: false,
       askedAt: Date.now(),
+      muted: false,
+      deafened: false,
       send: (outgoing) => send(session, outgoing),
     });
     send(session, { type: 'join-pending', resumeToken: grantResume(session) });
+    if (room.kind === 'call') {
+      if (room.autoApprove) admit(room, session.id);
+      else syncCall(room);
+      return;
+    }
     room.host.send({ type: 'join-request', viewerId: session.id, nickname: message.nickname });
   };
 
@@ -295,6 +388,8 @@ export const createApp = (config: Config, options: AppOptions = {}): App => {
         }
         viewer.approved = true;
         viewer.send({ type: 'join-approved', viewerId: viewer.id, paused: room.paused, iceToken: grantToken(target) });
+        sendHistory(target, room);
+        announce(room, 'joined', viewer.nickname);
         return true;
       }
       case 'reject':
@@ -322,6 +417,9 @@ export const createApp = (config: Config, options: AppOptions = {}): App => {
         if (viewer?.approved) viewer.send({ type: 'signal', from: session.id, data: message.data });
         return true;
       }
+      case 'chat:send':
+        chat(session, room, message.text);
+        return true;
       case 'leave':
         leave(session, 'host-ended');
         return true;
@@ -335,8 +433,13 @@ export const createApp = (config: Config, options: AppOptions = {}): App => {
       leave(session, 'host-ended');
       return true;
     }
-    // Quem ainda está na sala de espera não fala com o host, e ninguém fala com outro viewer.
-    if (message.type !== 'signal' || message.to !== null || !room.viewers.get(session.id)?.approved) return false;
+    // Quem ainda está na sala de espera não fala com o host nem no chat, e ninguém negocia com outro viewer.
+    if (!room.viewers.get(session.id)?.approved) return false;
+    if (message.type === 'chat:send') {
+      chat(session, room, message.text);
+      return true;
+    }
+    if (message.type !== 'signal' || message.to !== null) return false;
     if (message.data.kind === 'offer') return false;
     if ((sessions.get(room.host.id)?.socket?.bufferedAmount ?? 0) > MAX_HOST_BACKLOG_BYTES) {
       expel(session, 'too much data');
@@ -346,38 +449,140 @@ export const createApp = (config: Config, options: AppOptions = {}): App => {
     return true;
   };
 
+  /** O que só o dono da chamada pode fazer. */
+  const handleOwner = (session: Session, room: Room, message: ClientMessage): boolean => {
+    switch (message.type) {
+      case 'approve':
+        if (!admit(room, message.viewerId)) send(session, { type: 'error', code: 'room-full' });
+        return true;
+      case 'reject':
+        if (room.viewers.get(message.viewerId)?.approved === false) {
+          refuse(room, message.viewerId);
+          leaveCall(room, message.viewerId, { type: 'join-rejected', reason: 'host' });
+        }
+        return true;
+      case 'kick':
+        if (message.viewerId === session.id || !room.viewers.has(message.viewerId)) return true;
+        refuse(room, message.viewerId);
+        // Quem foi expulso continua sabendo o código e voltaria sozinho no clique seguinte.
+        room.autoApprove = false;
+        leaveCall(room, message.viewerId, { type: 'kicked' });
+        return true;
+      case 'set-locked':
+        room.locked = message.locked;
+        syncCall(room);
+        return true;
+      case 'set-auto-approve':
+        room.autoApprove = message.on;
+        if (message.on) for (const viewer of [...room.viewers.values()]) if (!viewer.approved && !admit(room, viewer.id)) break;
+        syncCall(room);
+        return true;
+      default:
+        return false;
+    }
+  };
+
+  const handleMember = (session: Session, room: Room, message: ClientMessage): boolean => {
+    const member = room.viewers.get(session.id);
+    if (message.type === 'leave') {
+      leave(session, 'host-ended');
+      return true;
+    }
+    if (!member?.approved) return false;
+    switch (message.type) {
+      case 'signal': {
+        if (message.to === null) return false;
+        const target = message.to === session.id ? undefined : room.viewers.get(message.to);
+        // A outra pessoa pode ter saído enquanto a mensagem vinha; não é erro.
+        if (!target?.approved) return true;
+        // Aqui a fila cheia é culpa de quem parou de ler, e não de quem respondeu a ele. A pessoa ainda pode retomar.
+        const backlog = sessions.get(target.id)?.socket;
+        if (backlog && backlog.bufferedAmount > MAX_HOST_BACKLOG_BYTES) {
+          backlog.terminate();
+          return true;
+        }
+        target.send({ type: 'signal', from: session.id, data: message.data });
+        return true;
+      }
+      case 'call-status':
+        if (member.muted === message.muted && member.deafened === message.deafened) return true;
+        member.muted = message.muted;
+        member.deafened = message.deafened;
+        syncCall(room);
+        return true;
+      case 'share': {
+        const mine = room.sharer === session.id;
+        if (mine === message.on) return true;
+        if (message.on && room.sharer && !message.replace) {
+          send(session, { type: 'error', code: 'share-busy' });
+          return true;
+        }
+        const pause = message.on ? shares.hit(session.id) : 0;
+        if (pause > 0) {
+          send(session, { type: 'error', code: 'share-rate-limited', retryAfterSeconds: pause });
+          return true;
+        }
+        room.sharer = message.on ? session.id : null;
+        syncCall(room);
+        announce(room, message.on ? 'share-started' : 'share-stopped', member.nickname);
+        return true;
+      }
+      case 'chat:send':
+        chat(session, room, message.text);
+        return true;
+      default:
+        return room.host.id === session.id && handleOwner(session, room, message);
+    }
+  };
+
+  const createRoom = (session: Session, message: Extract<ClientMessage, { type: 'create-room' | 'create-call' }>): void => {
+    const wait = creates.hit(session.ip);
+    if (wait > 0) return send(session, { type: 'error', code: 'rate-limited', retryAfterSeconds: wait });
+    const call = message.type === 'create-call';
+    const host = { id: session.id, nickname: message.nickname ?? 'Host', send: (outgoing: ServerMessage) => send(session, outgoing) };
+    const room = rooms.create({
+      kind: call ? 'call' : 'live',
+      hasChat: call || message.nickname !== undefined,
+      host,
+      password: message.password,
+      maxViewers: call ? message.maxParticipants : message.maxViewers,
+      autoApprove: call && message.autoApprove,
+    });
+    if (!room) return send(session, { type: 'error', code: 'server-busy' });
+    session.role = call ? 'member' : 'host';
+    session.room = room;
+    log.info('sala.criada', { sala: room.id, tipo: room.kind, limite: room.maxViewers, senha: room.password !== null, abertas: rooms.all().length });
+    if (call) {
+      room.viewers.set(session.id, { ...host, approved: true, askedAt: Date.now(), muted: false, deafened: false });
+      grantToken(session);
+      send(session, { type: 'join-pending', resumeToken: grantResume(session) });
+      syncCall(room);
+      return sendHistory(session, room);
+    }
+    send(session, {
+      type: 'room-created',
+      code: room.code,
+      maxViewers: room.maxViewers,
+      hasPassword: room.password !== null,
+      iceToken: grantToken(session),
+      resumeToken: grantResume(session),
+    });
+    remember(room, { kind: 'event', event: 'share-started', name: host.nickname });
+    sendHistory(session, room);
+  };
+
   const handle = (session: Session, message: ClientMessage): boolean => {
+    if (session.role === 'member' && session.room) return handleMember(session, session.room, message);
     if (session.room) {
       return session.role === 'host'
         ? handleHost(session, session.room, message)
         : handleViewer(session, session.room, message);
     }
-    if (message.type === 'create-room') {
-      const wait = creates.hit(session.ip);
-      if (wait > 0) {
-        send(session, { type: 'error', code: 'rate-limited', retryAfterSeconds: wait });
-        return true;
-      }
-      const host = { id: session.id, send: (outgoing: ServerMessage) => send(session, outgoing) };
-      const room = rooms.create(host, message.password, message.maxViewers);
-      if (!room) {
-        send(session, { type: 'error', code: 'server-busy' });
-        return true;
-      }
-      session.role = 'host';
-      session.room = room;
-      send(session, {
-        type: 'room-created',
-        code: room.code,
-        maxViewers: room.maxViewers,
-        hasPassword: room.password !== null,
-        iceToken: grantToken(session),
-        resumeToken: grantResume(session),
-      });
-      log.info('sala.criada', { sala: room.id, limite: room.maxViewers, senha: room.password !== null, abertas: rooms.all().length });
+    if (message.type === 'create-room' || message.type === 'create-call') {
+      createRoom(session, message);
       return true;
     }
-    if (message.type === 'join-room') {
+    if (message.type === 'join-room' || message.type === 'join-call') {
       joinRoom(session, message);
       return true;
     }
@@ -405,11 +610,20 @@ export const createApp = (config: Config, options: AppOptions = {}): App => {
 
     if (session.role === 'host') {
       const members = [...room.viewers.values()].map(({ id, nickname, approved }) => ({ viewerId: id, nickname, approved }));
-      return send(session, { type: 'host-resumed', members });
+      send(session, { type: 'host-resumed', members });
+      return sendHistory(session, room);
+    }
+    if (session.role === 'member' && room.viewers.get(session.id)?.approved) {
+      syncCall(room);
+      sendHistory(session, room);
+      for (const person of audience(room)) if (person.id !== session.id) person.send({ type: 'viewer-back', viewerId: session.id });
+      return;
     }
     const approved = room.viewers.get(session.id)?.approved === true;
     send(session, { type: 'viewer-resumed', viewerId: session.id, paused: room.paused, iceToken: approved ? (session.iceToken ?? grantToken(session)) : null });
-    if (approved) room.host.send({ type: 'viewer-back', viewerId: session.id });
+    if (!approved) return;
+    sendHistory(session, room);
+    room.host.send({ type: 'viewer-back', viewerId: session.id });
   };
 
   /** A conexão caiu sem a pessoa sair: guarda o lugar dela por um prazo. */
@@ -419,6 +633,7 @@ export const createApp = (config: Config, options: AppOptions = {}): App => {
     clearTimeout(session.grace);
     session.grace = setTimeout(() => leave(session, 'host-disconnected'), options.resumeGraceMs ?? RESUME_GRACE_MS);
     session.grace.unref();
+    if (room.kind === 'call') syncCall(room);
   };
 
   const expirePending = (now: number): void => {
@@ -426,7 +641,8 @@ export const createApp = (config: Config, options: AppOptions = {}): App => {
       for (const viewer of [...room.viewers.values()]) {
         if (viewer.approved || now - viewer.askedAt < (options.pendingTimeoutMs ?? PENDING_TIMEOUT_MS)) continue;
         removeViewer(room, viewer.id, { type: 'join-rejected', reason: 'timeout' });
-        room.host.send({ type: 'viewer-left', viewerId: viewer.id });
+        if (room.kind === 'call') syncCall(room);
+        else room.host.send({ type: 'viewer-left', viewerId: viewer.id });
       }
     }
   };
@@ -460,6 +676,7 @@ export const createApp = (config: Config, options: AppOptions = {}): App => {
       room: null,
       iceToken: null,
       resumeToken: null,
+      chatTimes: [],
       grace: undefined,
     };
     sessions.set(session.id, session);
@@ -496,7 +713,7 @@ export const createApp = (config: Config, options: AppOptions = {}): App => {
       connections.delete(connection);
       const { session } = connection;
       if (session.socket === socket) {
-        if (session.role === 'viewer' && GOODBYE_CODES.includes(code)) leave(session, 'host-disconnected');
+        if ((session.role === 'viewer' || session.role === 'member') && GOODBYE_CODES.includes(code)) leave(session, 'host-disconnected');
         if (session.room) {
           holdPlace(session, session.room);
         } else {
@@ -520,7 +737,7 @@ export const createApp = (config: Config, options: AppOptions = {}): App => {
       connection.socket.ping();
     }
     expirePending(Date.now());
-    for (const limiter of [creates, joins, failures, roomFailures, refusals, iceRequests, resumes]) limiter.sweep();
+    for (const limiter of [creates, joins, failures, shares, roomFailures, refusals, iceRequests, resumes]) limiter.sweep();
   }, options.heartbeatMs ?? HEARTBEAT_MS);
   heartbeat.unref();
 

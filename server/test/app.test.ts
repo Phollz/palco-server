@@ -50,7 +50,7 @@ describe('salas', () => {
     await host.flush();
     await viewer.flush();
     expect(viewer.received).toEqual([]);
-    expect(host.received).toEqual([]);
+    expect(host.beyondChat()).toEqual([]);
 
     host.send({ type: 'approve', viewerId: request.viewerId });
     expect((await viewer.next('join-approved')).viewerId).toBe(request.viewerId);
@@ -191,7 +191,7 @@ describe('retomada', () => {
     expect(members[0]?.viewerId).toBe(viewerId);
     back.send({ type: 'signal', to: viewerId, data: { kind: 'offer', sdp: 'v=0' } });
     expect((await viewer.next('signal')).from).toMatch(/^[a-f0-9]{16}$/);
-    expect(viewer.received).toEqual([]);
+    expect(viewer.beyondChat()).toEqual([]);
   });
 
   it('devolve o lugar ao viewer que caiu e conta ao host, que pode ter perdido uma oferta', async () => {
@@ -271,7 +271,7 @@ describe('retomada', () => {
     const { viewer } = await approved(ws);
     await app.close();
     expect(await viewer.closed()).toBe(1012);
-    expect(viewer.received).toEqual([]);
+    expect(viewer.beyondChat()).toEqual([]);
   });
 });
 
@@ -333,7 +333,7 @@ describe('Viewer Web', () => {
     expect(response.headers.get('content-type')).toContain('text/html');
     expect(response.headers.get('referrer-policy')).toBe('no-referrer');
     expect(response.headers.get('cache-control')).toBe('no-store');
-    expect(response.headers.get('content-security-policy')).toContain("script-src 'self';");
+    expect(response.headers.get('content-security-policy')).toContain("script-src 'self' 'wasm-unsafe-eval';");
     expect(await response.text()).toContain('Palco');
     fs.rmSync(webRoot, { recursive: true });
   });
