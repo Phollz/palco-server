@@ -1,8 +1,9 @@
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
-import { CHAT_HISTORY, CODE_ALPHABET, type ChatEntry, type RoomKind, type ServerMessage } from './protocol.js';
+import { CHAT_HISTORY, CODE_ALPHABET, type ChatEntry, type RoomKind, type ServerMessage, type ViewQuality } from './protocol.js';
 
 export type Peer = { id: string; send: (message: ServerMessage) => void };
-export type Viewer = Peer & { nickname: string; approved: boolean; askedAt: number; muted: boolean; deafened: boolean };
+/** `extras`: o app desta pessoa disse que conhece as mensagens da 0.6.0. */
+export type Viewer = Peer & { nickname: string; approved: boolean; askedAt: number; muted: boolean; deafened: boolean; view: ViewQuality; extras: boolean };
 
 type PasswordHash = { salt: Buffer; hash: Buffer };
 
@@ -13,16 +14,22 @@ export type Room = {
   code: string;
   kind: RoomKind;
   /** Quem criou a sala. Na chamada, ele também está em `viewers`, já aprovado, e o posto passa adiante se ele sair. */
-  host: Peer & { nickname: string };
+  host: Peer & { nickname: string; extras: boolean };
   password: PasswordHash | null;
   maxViewers: number;
   paused: boolean;
+  /** Pausada pelo escudo de privacidade de quem transmite. */
+  veiled: boolean;
   locked: boolean;
   autoApprove: boolean;
   sharer: string | null;
+  /** Se quem transmite deixa apontar na tela. null até o app dessa pessoa dizer: os anteriores à 0.5.0 nunca dizem. */
+  marks: boolean | null;
   viewers: Map<string, Viewer>;
   /** Só na memória, e só as últimas: some junto com a sala. */
   chat: ChatEntry[];
+  /** Quem ofereceu cada arquivo que ainda dá para baixar. Os arquivos em si nunca passam por aqui. */
+  files: Map<string, string>;
   /** false quando quem transmite usa o app 0.3.0, que não mostra o chat: ninguém pode falar sozinho sem saber. */
   hasChat: boolean;
 };
@@ -71,10 +78,13 @@ export class RoomStore {
       ...options,
       password: password ? hashPassword(password) : null,
       paused: false,
+      veiled: false,
       locked: false,
       sharer: null,
+      marks: null,
       viewers: new Map(),
       chat: [],
+      files: new Map(),
     };
     this.rooms.set(code, room);
     return room;
@@ -88,6 +98,7 @@ export class RoomStore {
     this.rooms.delete(room.code);
     room.viewers.clear();
     room.chat.length = 0;
+    room.files.clear();
   }
 
   all(): Room[] {
@@ -106,6 +117,13 @@ export const remember = (room: Room, entry: NewEntry): ChatEntry => {
 
 /** Quem participa de verdade: nunca quem ainda espera na porta. */
 export const audience = (room: Room): Peer[] => [...(room.kind === 'live' ? [room.host] : []), ...[...room.viewers.values()].filter((v) => v.approved)];
+
+/**
+ * Na transmissão, quem assiste só tem conexão com o host: o arquivo de um espectador não chegaria aos outros, e oferecer
+ * a eles seria mentira. Na chamada, todos falam direto com todos.
+ */
+export const canSee = (room: Room, personId: string, entry: ChatEntry): boolean =>
+  entry.kind !== 'file' || room.kind === 'call' || [entry.senderId, personId].includes(room.host.id) || personId === entry.senderId;
 
 export const approvedCount = (room: Room): number => [...room.viewers.values()].filter((v) => v.approved).length;
 export const pendingCount = (room: Room): number => room.viewers.size - approvedCount(room);

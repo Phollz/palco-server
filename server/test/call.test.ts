@@ -19,7 +19,7 @@ const latest = async (client: Client): Promise<CallRoom> => {
   return room;
 };
 const names = ({ members }: CallRoom) => members.map(({ nickname }) => nickname);
-const texts = (client: Client) => client.received.flatMap((message) => (message.type === 'chat:message' ? [message.entry.kind === 'message' ? message.entry.text : `${message.entry.name} ${message.entry.event}`] : []));
+const texts = (client: Client) => client.received.flatMap((message) => (message.type === 'chat:message' ? [message.entry.kind === 'event' ? `${message.entry.name} ${message.entry.event}` : message.entry.kind === 'file' ? message.entry.file.name : message.entry.text] : []));
 
 describe('chamada de áudio', () => {
   it('entra sozinho quem tem o código, e todos veem a mesma sala', async () => {

@@ -14,6 +14,7 @@ const CONTENT_SECURITY_POLICY = [
   "img-src 'self' data:",
   "media-src 'self' blob: mediastream:",
   "connect-src 'self'",
+  "manifest-src 'self'",
   "base-uri 'none'",
   "form-action 'none'",
   "frame-ancestors 'none'",
@@ -39,6 +40,11 @@ export const serveWebViewer = (http: Express, root = DEFAULT_ROOT): void => {
 
   http.get('/', (_request, response) => response.redirect('/watch'));
   http.get(['/watch', '/watch/:roomCode', '/call', '/call/:roomCode'], (_request, response) => sendPage(response));
+  // Instalar na tela inicial: o manifesto e os ícones têm sempre o mesmo nome, então valem por um dia só.
+  // O cabeçalho vai à mão porque o padrão deste servidor é não guardar nada, e `maxAge` não passa por cima dele.
+  const oneDay = (response: Response): Response => response.set('Cache-Control', 'public, max-age=86400');
+  http.get('/manifest.webmanifest', (_request, response) => oneDay(response).type('application/manifest+json').sendFile('manifest.webmanifest', { root, cacheControl: false }));
+  http.use('/icons', express.static(path.join(root, 'icons'), { index: false, redirect: false, setHeaders: (response) => void oneDay(response as Response) }));
   // O nome de cada arquivo muda junto com o conteúdo, então pode ficar guardado para sempre.
   http.use('/assets', express.static(path.join(root, 'assets'), {
     index: false,

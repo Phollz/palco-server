@@ -5,9 +5,12 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import type { Config } from './config.js';
 import { buildIceServers } from './ice.js';
 import { silentLogger, type Logger } from './log.js';
-import { CHAT_BURST, CHAT_WINDOW_MS, cleanChatText, MAX_CHAT_LENGTH, parseClientMessage, type ChatEvent, type ClientMessage, type IceResponse, type RoomClosedReason, type ServerMessage } from './protocol.js';
+import {
+  CHAT_BURST, CHAT_WINDOW_MS, cleanChatText, INK_BURST, INK_WINDOW_MS, MARK_BURST, MARK_WINDOW_MS, MAX_CHAT_LENGTH, MAX_OPEN_OFFERS, MAX_STROKE_POINTS, OFFER_BURST, OFFER_WINDOW_MS, parseClientMessage,
+  type ChatEvent, type ClientMessage, type IceResponse, type RoomClosedReason, type ServerMessage,
+} from './protocol.js';
 import { RateLimiter } from './rate-limit.js';
-import { approvedCount, audience, checkPassword, MAX_PENDING, MAX_PENDING_PER_IP, newId, newToken, pendingCount, remember, RoomStore, type Room } from './rooms.js';
+import { approvedCount, audience, canSee, checkPassword, MAX_PENDING, MAX_PENDING_PER_IP, newId, newToken, pendingCount, remember, RoomStore, type Room } from './rooms.js';
 import { serveWebViewer } from './web-viewer.js';
 
 const MINUTE = 60_000;
@@ -59,6 +62,13 @@ type Session = {
   resumeToken: string | null;
   /** Quando saíram as últimas mensagens de chat. */
   chatTimes: number[];
+  /** Quando saíram as últimas marcações na tela. */
+  markTimes: number[];
+  /** Quando saíram os últimos pacotes de desenho, e quantos pontos já tem o traço de agora. */
+  inkTimes: number[];
+  ink: { stroke: number; points: number };
+  /** Quando foram oferecidos os últimos arquivos. */
+  offerTimes: number[];
   grace: ReturnType<typeof setTimeout> | undefined;
 };
 
@@ -209,7 +219,7 @@ export const createApp = (config: Config, options: AppOptions = {}): App => {
   };
 
   const sendHistory = (session: Session, room: Room): void => {
-    if (room.hasChat) send(session, { type: 'chat:history', self: session.id, entries: room.chat });
+    if (room.hasChat) send(session, { type: 'chat:history', self: session.id, entries: room.chat.filter((entry) => canSee(room, session.id, entry)) });
   };
 
   /** Só chega aqui quem já foi aceito na sala. O texto é a única coisa que vem de quem escreve. */
@@ -229,10 +239,68 @@ export const createApp = (config: Config, options: AppOptions = {}): App => {
     for (const person of audience(room)) person.send({ type: 'chat:message', entry });
   };
 
+  /**
+   * Alguém apontou um lugar na tela. Quem passa do limite, ou aponta depois de a permissão acabar, só não aparece:
+   * são cliques, e não vale um erro.
+   */
+  const mark = (session: Session, room: Room, x: number, y: number): void => {
+    const now = Date.now();
+    session.markTimes = session.markTimes.filter((at) => now - at < MARK_WINDOW_MS);
+    if (room.marks !== true || room.paused || session.markTimes.length >= MARK_BURST) return;
+    session.markTimes.push(now);
+    const name = room.viewers.get(session.id)?.nickname ?? '';
+    for (const person of audience(room)) person.send({ type: 'mark', from: session.id, name, x, y });
+  };
+
+  /** Um pedaço de traço. Como nas marcações, o que passa do limite só não aparece. */
+  const ink = (session: Session, room: Room, stroke: number, points: number[]): void => {
+    const now = Date.now();
+    session.inkTimes = session.inkTimes.filter((at) => now - at < INK_WINDOW_MS);
+    if (room.marks !== true || room.paused || session.inkTimes.length >= INK_BURST) return;
+    session.inkTimes.push(now);
+    if (session.ink.stroke !== stroke) session.ink = { stroke, points: 0 };
+    session.ink.points += points.length / 2;
+    if (session.ink.points > MAX_STROKE_POINTS) return;
+    const name = room.viewers.get(session.id)?.nickname ?? '';
+    const people = [...(room.kind === 'live' ? [room.host] : []), ...room.viewers.values()];
+    for (const person of people) if (person.extras && person.id !== session.id) person.send({ type: 'ink', from: session.id, name, stroke, points });
+  };
+
+  const clearInk = (room: Room): void => {
+    for (const viewer of room.viewers.values()) if (viewer.approved && viewer.extras) viewer.send({ type: 'ink:clear' });
+  };
+
+  /** Um arquivo no chat: só o nome, o tamanho e o resumo. Os bytes vão direto de um PC para o outro. */
+  const offer = (session: Session, room: Room, { type: _type, ...file }: Extract<ClientMessage, { type: 'file:offer' }>): void => {
+    if (!room.hasChat) return send(session, { type: 'error', code: 'not-allowed' });
+    // Repetida depois de uma queda, por quem não soube se a primeira chegou.
+    if (room.files.has(file.transferId)) return;
+    const now = Date.now();
+    session.offerTimes = session.offerTimes.filter((at) => now - at < OFFER_WINDOW_MS);
+    const open = [...room.files.values()].filter((owner) => owner === session.id).length;
+    if (session.offerTimes.length >= OFFER_BURST || open >= MAX_OPEN_OFFERS) return send(session, { type: 'file:gone', transferIds: [file.transferId] });
+    session.offerTimes.push(now);
+    room.files.set(file.transferId, session.id);
+    const senderName = room.viewers.get(session.id)?.nickname ?? room.host.nickname;
+    const entry = remember(room, { kind: 'file', senderId: session.id, senderName, file, gone: false });
+    for (const person of audience(room)) if (canSee(room, person.id, entry)) person.send({ type: 'chat:message', entry });
+  };
+
+  /** Sem `transferId`, tudo o que a pessoa ofereceu: ela saiu, e não há mais de quem baixar. */
+  const retract = (room: Room, senderId: string, transferId?: string): void => {
+    const transferIds = [...room.files].flatMap(([id, owner]) => (owner === senderId && (transferId === undefined || transferId === id) ? [id] : []));
+    if (transferIds.length === 0) return;
+    for (const id of transferIds) room.files.delete(id);
+    for (const entry of room.chat) if (entry.kind === 'file' && transferIds.includes(entry.file.transferId)) entry.gone = true;
+    for (const person of audience(room)) person.send({ type: 'file:gone', transferIds });
+  };
+
   /** Manda a cada participante a chamada como ela está agora. */
   const syncCall = (room: Room): void => {
     const people = [...room.viewers.values()];
-    const members = people.flatMap(({ id, nickname, approved, muted, deafened }) => (approved ? [{ id, nickname, muted, deafened, online: Boolean(sessions.get(id)?.socket) }] : []));
+    const members = people.flatMap(({ id, nickname, approved, muted, deafened, view, extras }) =>
+      approved ? [{ id, nickname, muted, deafened, view, online: Boolean(sessions.get(id)?.socket), ...(extras && { extras }) }] : [],
+    );
     const waiting = people.flatMap(({ id, nickname, approved }) => (approved ? [] : [{ id, nickname }]));
     for (const { id } of members) {
       const session = sessions.get(id);
@@ -247,6 +315,9 @@ export const createApp = (config: Config, options: AppOptions = {}): App => {
         locked: room.locked,
         autoApprove: room.autoApprove,
         sharer: room.sharer,
+        tools: true,
+        extras: true,
+        marks: room.marks,
         members,
         waiting: id === room.host.id ? waiting : [],
         iceToken: session.iceToken,
@@ -288,7 +359,11 @@ export const createApp = (config: Config, options: AppOptions = {}): App => {
     if (notice) viewer.send(notice);
     const session = sessions.get(viewerId);
     if (session) detach(session);
-    if (room.sharer === viewerId) room.sharer = null;
+    if (room.sharer === viewerId) {
+      room.sharer = null;
+      room.marks = null;
+    }
+    retract(room, viewerId);
     if (viewer.approved) announce(room, 'left', viewer.nickname);
     return true;
   };
@@ -359,6 +434,8 @@ export const createApp = (config: Config, options: AppOptions = {}): App => {
       askedAt: Date.now(),
       muted: false,
       deafened: false,
+      view: 'original',
+      extras: false,
       send: (outgoing) => send(session, outgoing),
     });
     send(session, { type: 'join-pending', resumeToken: grantResume(session) });
@@ -375,6 +452,9 @@ export const createApp = (config: Config, options: AppOptions = {}): App => {
     if (ip) refusals.hit(`${room.id} ${ip}`);
   };
 
+  /** O que um espectador precisa saber para usar o que chegou na 0.6.0. */
+  const forViewer = (room: Room): { veiled?: true; extras?: true } => ({ ...(room.veiled && { veiled: true }), ...(room.host.extras && { extras: true }) });
+
   const handleHost = (session: Session, room: Room, message: ClientMessage): boolean => {
     switch (message.type) {
       case 'approve': {
@@ -387,7 +467,7 @@ export const createApp = (config: Config, options: AppOptions = {}): App => {
           return true;
         }
         viewer.approved = true;
-        viewer.send({ type: 'join-approved', viewerId: viewer.id, paused: room.paused, iceToken: grantToken(target) });
+        viewer.send({ type: 'join-approved', viewerId: viewer.id, paused: room.paused, iceToken: grantToken(target), marks: room.marks, ...forViewer(room) });
         sendHistory(target, room);
         announce(room, 'joined', viewer.nickname);
         return true;
@@ -404,12 +484,30 @@ export const createApp = (config: Config, options: AppOptions = {}): App => {
         return true;
       case 'set-paused':
         room.paused = message.paused;
+        room.veiled = message.paused && message.veiled === true;
         for (const viewer of room.viewers.values()) {
-          if (viewer.approved) viewer.send({ type: 'paused', paused: message.paused });
+          if (viewer.approved) viewer.send({ type: 'paused', paused: message.paused, ...(room.veiled && { veiled: true }) });
         }
+        return true;
+      case 'extras':
+        room.host.extras = true;
+        return true;
+      case 'ink:clear':
+        clearInk(room);
+        return true;
+      case 'file:offer':
+        offer(session, room, message);
+        return true;
+      case 'file:withdraw':
+        retract(room, session.id, message.transferId);
         return true;
       case 'set-locked':
         room.locked = message.locked;
+        return true;
+      case 'set-marks':
+        if (room.marks === message.on) return true;
+        room.marks = message.on;
+        for (const viewer of room.viewers.values()) if (viewer.approved) viewer.send({ type: 'marks', on: message.on });
         return true;
       case 'signal': {
         if (message.to === null) return false;
@@ -434,9 +532,36 @@ export const createApp = (config: Config, options: AppOptions = {}): App => {
       return true;
     }
     // Quem ainda está na sala de espera não fala com o host nem no chat, e ninguém negocia com outro viewer.
-    if (!room.viewers.get(session.id)?.approved) return false;
+    const viewer = room.viewers.get(session.id);
+    if (!viewer?.approved) return false;
     if (message.type === 'chat:send') {
       chat(session, room, message.text);
+      return true;
+    }
+    if (message.type === 'mark') {
+      mark(session, room, message.x, message.y);
+      return true;
+    }
+    if (message.type === 'ink') {
+      ink(session, room, message.stroke, message.points);
+      return true;
+    }
+    if (message.type === 'extras') {
+      viewer.extras = true;
+      return true;
+    }
+    if (message.type === 'file:offer') {
+      offer(session, room, message);
+      return true;
+    }
+    if (message.type === 'file:withdraw') {
+      retract(room, session.id, message.transferId);
+      return true;
+    }
+    if (message.type === 'view-quality') {
+      // Guardada: se o host estiver fora do ar agora, ele recebe a escolha ao voltar.
+      if (viewer.view !== message.view) room.host.send({ type: 'view-quality', viewerId: session.id, view: message.view });
+      viewer.view = message.view;
       return true;
     }
     if (message.type !== 'signal' || message.to !== null) return false;
@@ -523,12 +648,44 @@ export const createApp = (config: Config, options: AppOptions = {}): App => {
           return true;
         }
         room.sharer = message.on ? session.id : null;
+        room.marks = null;
         syncCall(room);
         announce(room, message.on ? 'share-started' : 'share-stopped', member.nickname);
         return true;
       }
       case 'chat:send':
         chat(session, room, message.text);
+        return true;
+      case 'set-marks':
+        // A vez pode ter passado para outra pessoa enquanto a mensagem vinha.
+        if (room.sharer !== session.id || room.marks === message.on) return true;
+        room.marks = message.on;
+        syncCall(room);
+        return true;
+      case 'mark':
+        if (room.sharer !== null) mark(session, room, message.x, message.y);
+        return true;
+      case 'ink':
+        if (room.sharer !== null) ink(session, room, message.stroke, message.points);
+        return true;
+      case 'ink:clear':
+        if (room.sharer === session.id) clearInk(room);
+        return true;
+      case 'extras':
+        if (member.extras) return true;
+        member.extras = true;
+        syncCall(room);
+        return true;
+      case 'file:offer':
+        offer(session, room, message);
+        return true;
+      case 'file:withdraw':
+        retract(room, session.id, message.transferId);
+        return true;
+      case 'view-quality':
+        if (member.view === message.view) return true;
+        member.view = message.view;
+        syncCall(room);
         return true;
       default:
         return room.host.id === session.id && handleOwner(session, room, message);
@@ -539,7 +696,7 @@ export const createApp = (config: Config, options: AppOptions = {}): App => {
     const wait = creates.hit(session.ip);
     if (wait > 0) return send(session, { type: 'error', code: 'rate-limited', retryAfterSeconds: wait });
     const call = message.type === 'create-call';
-    const host = { id: session.id, nickname: message.nickname ?? 'Host', send: (outgoing: ServerMessage) => send(session, outgoing) };
+    const host = { id: session.id, nickname: message.nickname ?? 'Host', extras: false, send: (outgoing: ServerMessage) => send(session, outgoing) };
     const room = rooms.create({
       kind: call ? 'call' : 'live',
       hasChat: call || message.nickname !== undefined,
@@ -553,7 +710,7 @@ export const createApp = (config: Config, options: AppOptions = {}): App => {
     session.room = room;
     log.info('sala.criada', { sala: room.id, tipo: room.kind, limite: room.maxViewers, senha: room.password !== null, abertas: rooms.all().length });
     if (call) {
-      room.viewers.set(session.id, { ...host, approved: true, askedAt: Date.now(), muted: false, deafened: false });
+      room.viewers.set(session.id, { ...host, approved: true, askedAt: Date.now(), muted: false, deafened: false, view: 'original' });
       grantToken(session);
       send(session, { type: 'join-pending', resumeToken: grantResume(session) });
       syncCall(room);
@@ -566,6 +723,8 @@ export const createApp = (config: Config, options: AppOptions = {}): App => {
       hasPassword: room.password !== null,
       iceToken: grantToken(session),
       resumeToken: grantResume(session),
+      tools: true,
+      extras: true,
     });
     remember(room, { kind: 'event', event: 'share-started', name: host.nickname });
     sendHistory(session, room);
@@ -609,7 +768,7 @@ export const createApp = (config: Config, options: AppOptions = {}): App => {
     log.info('conexao.retomada', { sala: room.id, papel: session.role });
 
     if (session.role === 'host') {
-      const members = [...room.viewers.values()].map(({ id, nickname, approved }) => ({ viewerId: id, nickname, approved }));
+      const members = [...room.viewers.values()].map(({ id, nickname, approved, view }) => ({ viewerId: id, nickname, approved, view }));
       send(session, { type: 'host-resumed', members });
       return sendHistory(session, room);
     }
@@ -620,7 +779,7 @@ export const createApp = (config: Config, options: AppOptions = {}): App => {
       return;
     }
     const approved = room.viewers.get(session.id)?.approved === true;
-    send(session, { type: 'viewer-resumed', viewerId: session.id, paused: room.paused, iceToken: approved ? (session.iceToken ?? grantToken(session)) : null });
+    send(session, { type: 'viewer-resumed', viewerId: session.id, paused: room.paused, iceToken: approved ? (session.iceToken ?? grantToken(session)) : null, marks: room.marks, ...forViewer(room) });
     if (!approved) return;
     sendHistory(session, room);
     room.host.send({ type: 'viewer-back', viewerId: session.id });
@@ -677,6 +836,10 @@ export const createApp = (config: Config, options: AppOptions = {}): App => {
       iceToken: null,
       resumeToken: null,
       chatTimes: [],
+      markTimes: [],
+      inkTimes: [],
+      ink: { stroke: -1, points: 0 },
+      offerTimes: [],
       grace: undefined,
     };
     sessions.set(session.id, session);

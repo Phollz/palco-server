@@ -1,0 +1,21 @@
+{
+  "id": "/",
+  "name": "Palco",
+  "short_name": "Palco",
+  "description": "Assista à transmissão de um amigo ou entre na chamada dele.",
+  "lang": "pt-BR",
+  "start_url": "/watch",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b0d12",
+  "theme_color": "#0b0d12",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Assistir transmissão", "url": "/watch" },
+    { "name": "Chamada de Áudio", "url": "/call" }
+  ]
+}

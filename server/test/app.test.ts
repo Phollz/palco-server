@@ -322,6 +322,9 @@ describe('Viewer Web', () => {
     fs.mkdirSync(path.join(root, 'assets'));
     fs.writeFileSync(path.join(root, 'watch.html'), '<title>Palco</title>');
     fs.writeFileSync(path.join(root, 'assets', 'app-1.js'), 'ok');
+    fs.mkdirSync(path.join(root, 'icons'));
+    fs.writeFileSync(path.join(root, 'icons', 'icon-192.png'), 'png');
+    fs.writeFileSync(path.join(root, 'manifest.webmanifest'), '{"start_url":"/watch"}');
     return root;
   };
 
@@ -344,6 +347,21 @@ describe('Viewer Web', () => {
     expect((await fetch(`${http}/assets/app-1.js`)).headers.get('cache-control')).toContain('immutable');
     expect((await fetch(`${http}/assets/nada.js`)).status).toBe(404);
     expect((await fetch(`${http}/assets/..%2fwatch.html`)).status).toBeGreaterThanOrEqual(400);
+    fs.rmSync(webRoot, { recursive: true });
+  });
+
+  it('pode ser instalada na tela inicial: entrega o manifesto e os ícones, e a página pode lê-los', async () => {
+    const webRoot = build();
+    const { http } = await boot({ webRoot });
+    const manifest = await fetch(`${http}/manifest.webmanifest`);
+    expect(manifest.headers.get('content-type')).toContain('application/manifest+json');
+    expect(await manifest.json()).toEqual({ start_url: '/watch' });
+    const icon = await fetch(`${http}/icons/icon-192.png`);
+    expect(icon.headers.get('content-type')).toBe('image/png');
+    // O padrão do servidor é não guardar nada; estes não mudam a cada visita.
+    for (const { headers } of [manifest, icon]) expect(headers.get('cache-control')).toBe('public, max-age=86400');
+    expect((await fetch(`${http}/icons/..%2fwatch.html`)).status).toBeGreaterThanOrEqual(400);
+    expect((await fetch(`${http}/watch`)).headers.get('content-security-policy')).toContain("manifest-src 'self'");
     fs.rmSync(webRoot, { recursive: true });
   });
 
