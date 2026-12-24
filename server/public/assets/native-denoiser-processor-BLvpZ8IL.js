@@ -1,6 +1,7 @@
-// Leva a voz até a IA nativa (noise-filter.exe) e a traz de volta limpa, em blocos de 10 ms, por uma porta que não
-// passa pela tela.
+// Leva a voz até o filtro do Voz Limpa (noise-filter.exe) e a traz de volta limpa, em blocos de 10 ms, por uma porta que
+// não passa pela tela.
 const BLOCK = 480;
+const TUNING = 3; // os ajustes do filtro vão junto de cada bloco, e assim valem na hora
 const CUSHION = 2 * BLOCK; // 20 ms guardados: um atraso pequeno do Windows não vira estalo
 const MAX_CUSHION = 6 * BLOCK; // com o PC no limite, cada engasgo aumenta a folga, até 60 ms
 const TRIM_EVERY = sampleRate; // uma vez por segundo, a sobra constante é cortada
@@ -12,7 +13,7 @@ class NativeDenoiserProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
     this.voice = null;
-    this.block = new Float32Array(BLOCK);
+    this.block = new Float32Array(BLOCK + TUNING);
     this.filled = 0;
     this.ring = new Float32Array(sampleRate);
     this.read = 0;
@@ -25,6 +26,8 @@ class NativeDenoiserProcessor extends AudioWorkletProcessor {
     this.stopped = false;
     this.port.onmessage = ({ data }) => {
       if (data === 'stop') return this.finish();
+      if (data.tuning) this.block.set(data.tuning, BLOCK);
+      if (!data.voice) return;
       this.voice = data.voice;
       this.voice.onmessage = ({ data: clean }) => (clean === 'broken' ? this.fail() : this.store(clean));
     };
