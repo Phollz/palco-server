@@ -11,32 +11,37 @@
     <script type="module" src="/site/js/webhost/home.js"></script>
   </head>
   <body>
-    <header>
-      <a class="brand" href="/"><img src="/icons/palco.svg" alt="" width="24" height="24" />Palco</a>
-      <nav aria-label="Principal">
-        <a href="/" aria-current="page">Início</a>
-        <a href="/download">Baixar App</a>
-      </nav>
-    </header>
-    <main>
-      <h1>O que você quer fazer?</h1>
-      <div class="cards">
-        <section class="card">
-          <h2>Transmitir Tela</h2>
-          <p id="share-text">Mostre sua tela para até 5 pessoas, sem chamada de voz e sem instalar nada.</p>
-          <a id="share-link" class="btn primary" href="/host">Transmitir Tela</a>
-        </section>
-        <section class="card">
-          <h2>Assistir Transmissão</h2>
-          <p>Entre na sala de um amigo com o código dele.</p>
-          <a class="btn primary" href="/watch">Assistir Transmissão</a>
-        </section>
-        <section class="card">
-          <h2>Chamada de Áudio</h2>
-          <p>Converse por voz, com chat e tela compartilhada.</p>
-          <a class="btn primary" href="/call">Chamada de Áudio</a>
-        </section>
+    <header class="top">
+      <div>
+        <a class="brand" href="/"><img src="/icons/palco.svg" alt="" width="24" height="24" />Palco</a>
+        <p id="status" role="status"><span>Conectando…</span></p>
+        <nav aria-label="Principal">
+          <a href="/" aria-current="page">Início</a>
+          <a href="/download">Baixar App</a>
+        </nav>
       </div>
+    </header>
+    <main class="narrow">
+      <div class="intro">
+        <h1>Sua tela e sua voz, direto para os amigos</h1>
+        <p>Transmissão e chamada pelo navegador, sem conta e sem instalar.</p>
+      </div>
+
+      <form id="enter" novalidate>
+        <label for="invite">Recebeu um código?</label>
+        <input id="invite" class="code-input" placeholder="ABCD-EFGH" maxlength="200" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-describedby="invite-error" />
+        <div class="row">
+          <button class="btn primary" type="submit" value="watch">Assistir</button>
+          <button class="btn" type="submit" value="call">Entrar na chamada</button>
+        </div>
+        <p id="invite-error" class="notice" role="alert"></p>
+      </form>
+
+      <ul class="modes">
+        <li><a href="/host" id="share-link"><strong>Transmitir Tela</strong><span id="share-text">Mostre sua tela para até 5 pessoas.</span></a></li>
+        <li><a href="/watch"><strong>Assistir Transmissão</strong><span>Veja a tela de um amigo.</span></a></li>
+        <li><a href="/call"><strong>Chamada de Áudio</strong><span>Converse por voz, com chat e tela.</span></a></li>
+      </ul>
     </main>
   </body>
 </html>

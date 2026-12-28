@@ -21,6 +21,7 @@ export const serveSite = (http: Express, downloads: () => Promise<Downloads>): v
   http.get('/download', page('download.html'));
   http.get('/host', page('host.html'));
   http.get('/site/site.css', (_request, response) => response.sendFile('site.css', { root: site, cacheControl: false }));
+  http.get('/site/viewer.css', (_request, response) => response.sendFile('viewer.css', { root: site, cacheControl: false }));
   // A página compilada também procura o worklet na raiz (o app Android o usa na chamada).
   http.get('/pcm-ring-buffer-processor.js', (_request, response) => response.sendFile('pcm-ring-buffer-processor.js', { root: site, cacheControl: false }));
   const qrcode = path.join(path.dirname(createRequire(import.meta.url).resolve('qrcode-generator')), 'qrcode.mjs');

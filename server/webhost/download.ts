@@ -1,4 +1,5 @@
 type Download = { url: string; version?: string; sizeMb?: number } | null;
+import './status.js';
 
 const fill = (platform: string, download: Download): void => {
   const card = document.getElementById(platform);

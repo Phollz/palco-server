@@ -1,4 +1,5 @@
 import { PRESETS, videoConstraints, type PresetId } from './core/presets.js';
+import './status.js';
 import { canShare } from './core/support.js';
 import { Host, type HostState } from './host.js';
 import qrcode from './vendor-qrcode.js';
@@ -94,7 +95,7 @@ const render = (state: HostState): void => {
     byId('requests').replaceChildren(
       ...state.room.requests.map(({ id, nickname }) => {
         const item = node('li');
-        item.append(node('span', `${nickname} quer assistir`), button('Aceitar', () => host?.approve(id), 'btn primary'), button('Recusar', () => host?.reject(id)));
+        item.append(node('span', `${nickname} quer assistir`), button('Aceitar', () => host?.approve(id), 'btn strong'), button('Recusar', () => host?.reject(id)));
         return item;
       }),
     );

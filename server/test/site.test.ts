@@ -23,6 +23,14 @@ describe('site', () => {
     expect(page.match(/data-download aria-disabled="true"/g)).toHaveLength(3);
     expect(page).not.toMatch(/data-download[^>]*href=/);
   });
+  it('a página compilada ganha o estilo e a volta ao Início, menos a navegação dentro do app', async () => {
+    const page = await (await get('/watch')).text();
+    expect(page).toContain('href="/site/viewer.css"');
+    expect(page).toContain('class="site-nav"');
+    const app = await (await fetch(`${running.http}/call`, { headers: { 'User-Agent': 'Mozilla/5.0 (Linux; Android 15; wv)' } })).text();
+    expect(app).not.toContain('class="site-nav"');
+    expect((await get('/site/viewer.css')).status).toBe(200);
+  });
   it('as páginas novas levam a mesma política de segurança', async () => {
     for (const address of ['/', '/download', '/host']) {
       const response = await get(address);

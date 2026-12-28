@@ -3,7 +3,7 @@
 Sinalização, a página de assistir e chamar (compilada, em `public/`) e o site: **Início** (`/`), **Baixar App**
 (`/download`) e **Transmitir Tela** (`/host`).
 
-> `site/`, `webhost/`, `src/site.ts` e `src/downloads.ts` não vêm do monorepo. Se esta pasta for publicada de novo a
+> `site/` (inclui `viewer.css`, o ajuste visual de `/watch` e `/call`), `webhost/`, `src/web-viewer.ts`, `src/site.ts` e `src/downloads.ts` não vêm do monorepo. Se esta pasta for publicada de novo a
 > partir dele, traga-os antes, ou serão apagados.
 
 ## Downloads (Render › Environment)
