@@ -11,59 +11,62 @@
     <script type="module" src="/site/js/webhost/download.js"></script>
   </head>
   <body>
-    <header>
-      <a class="brand" href="/"><img src="/icons/palco.svg" alt="" width="24" height="24" />Palco</a>
-      <nav aria-label="Principal">
-        <a href="/">Início</a>
-        <a href="/download" aria-current="page">Baixar App</a>
-      </nav>
+    <header class="top">
+      <div>
+        <a class="brand" href="/"><img src="/icons/palco.svg" alt="" width="24" height="24" />Palco</a>
+        <p id="status" role="status"><span>Conectando…</span></p>
+        <nav aria-label="Principal">
+          <a href="/">Início</a>
+          <a href="/download" aria-current="page">Baixar App</a>
+        </nav>
+      </div>
     </header>
     <main>
-      <h1>Baixar o Palco</h1>
-      <p class="lead">O app faz o que o navegador não consegue: som sem o eco do Discord (WASAPI), atalhos globais, Auto App Veil, avisos por cima do jogo e chamada em segundo plano.</p>
+      <div class="intro">
+        <h1>Baixar o Palco</h1>
+        <p>O app faz o que o navegador não consegue: som sem o eco do Discord (WASAPI), atalhos globais, Auto App Veil, avisos por cima do jogo e chamada em segundo plano.</p>
+      </div>
 
       <section aria-labelledby="windows-title">
-        <h2 id="windows-title">Windows (64 bits)</h2>
-        <div class="cards two">
-          <section class="card" id="installer">
-            <p class="badge">Recomendada</p>
-            <h3>Versão Instalável (.exe)</h3>
-            <p>Instala normalmente no Windows (sem precisar de permissão de administrador), cria atalhos no Menu Iniciar/Área de Trabalho, recebe atualizações automáticas e ativa links diretos <code>palco://</code>.</p>
-            <p class="muted">Ideal para: quem vai usar o Palco no dia a dia no próprio PC.</p>
-            <p class="muted" data-meta></p>
+        <h2 id="windows-title">Windows <span>64 bits</span></h2>
+        <div class="panel editions">
+          <article id="installer">
+            <h3>Versão Instalável</h3>
+            <p class="tag">Recomendada · .exe</p>
+            <p>Instala sem pedir administrador, cria atalhos, atualiza sozinha e abre links <code>palco://</code>. Para usar no seu PC no dia a dia.</p>
+            <p class="meta" data-meta></p>
             <a class="btn primary" data-download aria-disabled="true" rel="noopener">Em breve</a>
-          </section>
-          <section class="card" id="portable">
-            <p class="badge">Sem Instalação</p>
-            <h3>Versão Portátil (.exe / .zip)</h3>
-            <p>Não instala nada no Windows nem cria registros no sistema: basta abrir o arquivo direto de qualquer pasta ou pendrive. Não possui atualização automática nem registro fixo de links <code>palco://</code>.</p>
-            <p class="muted">Ideal para: testar rápido sem instalar ou usar em outro computador.</p>
-            <p class="muted" data-meta></p>
-            <a class="btn primary" data-download aria-disabled="true" rel="noopener">Em breve</a>
-          </section>
+          </article>
+          <article id="portable">
+            <h3>Versão Portátil</h3>
+            <p class="tag">Sem instalação · .exe</p>
+            <p>Abre direto de qualquer pasta ou pendrive. Não atualiza sozinha. Para testar ou usar no computador de outra pessoa.</p>
+            <p class="meta" data-meta></p>
+            <a class="btn" data-download aria-disabled="true" rel="noopener">Em breve</a>
+          </article>
         </div>
         <table>
-          <caption>Qual escolher?</caption>
+          <caption class="sr">Qual escolher?</caption>
           <thead><tr><td></td><th scope="col">Instalável</th><th scope="col">Portátil</th></tr></thead>
           <tbody>
             <tr><th scope="row">Instalação</th><td>Sim, sem administrador</td><td>Nenhuma</td></tr>
             <tr><th scope="row">Atualização automática</th><td>Sim</td><td>Não</td></tr>
-            <tr><th scope="row">Links <code>palco://</code></th><td>Sim</td><td>Não</td></tr>
-            <tr><th scope="row">Melhor uso</th><td>Seu PC, todo dia</td><td>Testar ou PC de outra pessoa</td></tr>
+            <tr><th scope="row">Links <code>palco://</code></th><td>Sim</td><td>Só sem a instalada no PC</td></tr>
+            <tr><th scope="row">Melhor uso</th><td>Seu PC, todo dia</td><td>Testar ou outro PC</td></tr>
           </tbody>
         </table>
       </section>
 
       <section aria-labelledby="android-title">
-        <h2 id="android-title">Android</h2>
-        <div>
-          <section class="card" id="android">
-            <p class="badge">ARM64 · Android 10+</p>
-            <h3>App Android (.apk)</h3>
-            <p>Assista transmissões com zoom de dois dedos, faça chamadas de voz com a tela bloqueada e transmita a tela do celular com o som da chamada removido.</p>
-            <p class="muted" data-meta></p>
-            <a class="btn primary" data-download aria-disabled="true" rel="noopener">Em breve</a>
-          </section>
+        <h2 id="android-title">Android <span>10 ou mais novo · ARM64</span></h2>
+        <div class="panel">
+          <article id="android">
+            <h3>App Android</h3>
+            <p class="tag">.apk</p>
+            <p>Assista com zoom de dois dedos, converse com a tela bloqueada e transmita a tela do celular sem devolver o som da chamada.</p>
+            <p class="meta" data-meta></p>
+            <a class="btn" data-download aria-disabled="true" rel="noopener">Em breve</a>
+          </article>
         </div>
       </section>
 
