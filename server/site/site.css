@@ -19,7 +19,6 @@ h1 { font-size: 1.75rem; }
 h2 { font-size: 1.125rem; }
 h3 { font-size: 1rem; }
 .lead, .muted, caption { color: var(--muted); }
-.center { text-align: center; }
 .cards, #live, section > section { display: grid; gap: 1rem; }
 .cards { grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); margin-top: 0.75rem; }
 .cards.two { grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); }
