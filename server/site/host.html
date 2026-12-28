@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#090a0f" />
+    <title>Transmitir Tela · Palco</title>
+    <link rel="icon" type="image/svg+xml" href="/icons/palco.svg" />
+    <link rel="stylesheet" href="/site/site.css" />
+    <script type="module" src="/site/js/webhost/page.js"></script>
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="/"><img src="/icons/palco.svg" alt="" width="24" height="24" />Palco</a>
+      <nav aria-label="Principal">
+        <a href="/" aria-current="page">Início</a>
+        <a href="/download">Baixar App</a>
+      </nav>
+    </header>
+    <main>
+      <h1>Transmitir Tela</h1>
+      <p id="notice" class="notice" role="status"></p>
+      <section id="unsupported" class="card" hidden>
+        <p>Este navegador não consegue transmitir a tela. No celular Android, use o app do Palco.</p>
+        <a class="btn primary" href="/download#android">Baixar o app Android</a>
+      </section>
+
+      <form id="setup" class="card">
+        <label>Seu apelido<input id="nickname" maxlength="24" autocomplete="nickname" /></label>
+        <label>Senha (se quiser)<input id="password" type="password" maxlength="64" autocomplete="new-password" /></label>
+        <label>Quantas pessoas
+          <select id="max"><option>1</option><option>2</option><option>3</option><option>4</option><option selected>5</option></select>
+        </label>
+        <label>Qualidade<select id="preset"></select></label>
+        <label>Tipo de conteúdo
+          <select id="mode"><option value="motion">Jogo (fluidez)</option><option value="detail">Texto (nitidez)</option></select>
+        </label>
+        <label>Teto total de envio
+          <select id="cap"><option value="0">Sem teto</option><option value="4">4 Mbps</option><option value="8">8 Mbps</option><option value="15">15 Mbps</option><option value="25">25 Mbps</option></select>
+        </label>
+        <label class="check"><input id="audio" type="checkbox" checked /><span id="audio-label">Enviar o som</span></label>
+        <p id="audio-help" class="muted">O navegador captura o som da aba ou do sistema que você escolher. Para separar o som do Discord sem eco (WASAPI), use o <a href="/download">app para Windows</a>.</p>
+        <button id="start" class="btn primary" type="submit">Escolher a tela e transmitir</button>
+      </form>
+
+      <div id="live" hidden>
+        <section class="card">
+          <p class="muted">Código da sala</p>
+          <p id="code" class="code"></p>
+          <div class="row">
+            <button id="copy" class="btn" type="button">Copiar convite</button>
+            <button id="show-qr" class="btn" type="button">QR Code</button>
+            <button id="lock" class="btn" type="button">Trancar sala</button>
+          </div>
+          <img id="qr" alt="QR Code do link para assistir" hidden />
+          <label class="check"><input id="auto" type="checkbox" />Entrada automática (só com senha)</label>
+          <ul id="requests" class="people" aria-live="polite"></ul>
+        </section>
+        <section class="card">
+          <video id="preview" autoplay muted playsinline></video>
+          <label>Som enviado<meter id="level" min="0" max="1" value="0"></meter></label>
+          <p class="muted"><span id="audio-note"></span> <span id="upload"></span></p>
+          <div class="row">
+            <button id="pause" class="btn" type="button">Pausar</button>
+            <button id="switch" class="btn" type="button">Trocar tela</button>
+            <button id="hide" class="btn" type="button">Ocultar prévia</button>
+            <button id="stop" class="btn danger" type="button">Parar transmissão</button>
+          </div>
+        </section>
+        <section class="card">
+          <h2>Assistindo <span id="count" class="muted"></span></h2>
+          <ul id="viewers" class="people"></ul>
+        </section>
+        <section class="card">
+          <h2>Chat</h2>
+          <ul id="messages" class="messages" aria-live="polite"></ul>
+          <form id="send" class="row"><input id="message" maxlength="500" aria-label="Mensagem" placeholder="Escreva uma mensagem" /><button class="btn" type="submit">Enviar</button></form>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>

@@ -3,6 +3,7 @@ WORKDIR /app
 COPY package*.json tsconfig*.json ./
 RUN npm ci
 COPY src ./src
+COPY webhost ./webhost
 RUN npm run build && npm prune --omit=dev
 
 FROM node:22-alpine
@@ -11,6 +12,7 @@ ENV NODE_ENV=production
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY public ./public
+COPY site ./site
 COPY package.json ./
 USER node
 EXPOSE 8787

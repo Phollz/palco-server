@@ -1,0 +1,56 @@
+/* Os valores de :root da página compilada (watch.css). */
+:root {
+  --bg: #090a0f; --card: #161923; --line: #ffffff14; --line-strong: #ffffff29; --ink: #eceef4; --muted: #a0a7b8;
+  --primary: #7c3aed; --primary-hover: #8b5cf6; --accent: #b4a0fb; --warn: #f2b03d; --danger: #dc2626;
+  color-scheme: dark;
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+body { background: var(--bg); color: var(--ink); line-height: 1.5; }
+a { color: var(--accent); }
+header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.5rem 1rem; border-bottom: 1px solid var(--line); }
+.brand { display: flex; align-items: center; gap: 0.5rem; color: var(--ink); font-weight: 700; text-decoration: none; }
+nav { display: flex; gap: 0.25rem; }
+nav a { min-height: 2.75rem; display: flex; align-items: center; padding: 0 0.875rem; border-radius: 0.5rem; color: var(--muted); text-decoration: none; font-weight: 600; }
+nav a[aria-current] { color: var(--ink); background: var(--card); }
+main { max-width: 56rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; display: flex; flex-direction: column; gap: 1.25rem; }
+h1 { font-size: 1.75rem; }
+h2 { font-size: 1.125rem; }
+h3 { font-size: 1rem; }
+.lead, .muted, caption { color: var(--muted); }
+.center { text-align: center; }
+.cards, #live, section > section { display: grid; gap: 1rem; }
+.cards { grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); margin-top: 0.75rem; }
+.cards.two { grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 0.75rem; padding: 1.25rem; display: flex; flex-direction: column; gap: 0.75rem; }
+.card > .btn { margin-top: auto; }
+.badge { align-self: start; border: 1px solid var(--line-strong); border-radius: 1rem; padding: 0 0.625rem; font-size: 0.75rem; color: var(--accent); }
+.btn { min-height: 2.75rem; display: inline-flex; align-items: center; justify-content: center; padding: 0 1rem; border: 1px solid var(--line-strong); border-radius: 0.5rem; background: transparent; color: var(--ink); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; touch-action: manipulation; }
+.btn.primary { background: var(--primary); border-color: transparent; color: #fff; }
+.btn.primary:hover { background: var(--primary-hover); }
+.btn.danger { background: var(--danger); border-color: transparent; color: #fff; }
+.btn:disabled, .btn[aria-disabled] { background: transparent; border-color: var(--line); color: var(--muted); cursor: default; }
+:focus-visible { outline: 2px solid var(--primary-hover); outline-offset: 2px; }
+label { display: flex; flex-direction: column; gap: 0.25rem; color: var(--muted); font-size: 0.875rem; }
+label.check { flex-direction: row; align-items: center; gap: 0.5rem; min-height: 2.75rem; }
+input:not([type=checkbox]), select { min-height: 2.75rem; width: 100%; padding: 0 0.75rem; background: var(--bg); color: var(--ink); border: 1px solid var(--line-strong); border-radius: 0.5rem; font: inherit; font-size: 1rem; }
+.row { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.row input { flex: 1; min-width: 12rem; }
+ul.people, ul.messages { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+ul.people li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+ul.people li > span:first-child { flex: 1; min-width: 10rem; }
+ul.messages { max-height: 14rem; overflow-y: auto; overflow-wrap: anywhere; }
+.code { font: 700 2rem "Cascadia Mono", Consolas, ui-monospace, monospace; letter-spacing: 0.08em; }
+.seal { font-size: 1.25rem; }
+.notice { color: var(--warn); }
+.notice:empty { display: none; }
+video { width: 100%; max-height: 24rem; background: #000; border-radius: 0.5rem; }
+meter { width: 100%; }
+#qr { width: 12rem; align-self: center; border-radius: 0.5rem; }
+table { width: 100%; border-collapse: collapse; margin-top: 1rem; font-size: 0.875rem; }
+caption { text-align: left; }
+th, td { text-align: left; padding: 0.5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+summary { min-height: 2.75rem; cursor: pointer; align-content: center; }
+details p { margin-top: 0.5rem; }
+@media (prefers-reduced-motion: no-preference) { .btn { transition: background-color 150ms; } }

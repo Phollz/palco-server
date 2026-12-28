@@ -6,7 +6,7 @@ import express, { type Express, type Response } from 'express';
 /** O mesmo caminho serve para src/ (desenvolvimento) e dist/ (produção). */
 const DEFAULT_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 
-const CONTENT_SECURITY_POLICY = [
+export const CONTENT_SECURITY_POLICY = [
   "default-src 'none'",
   // O filtro de ruído da chamada é WebAssembly; isto libera só ele, e nenhum script de texto.
   "script-src 'self' 'wasm-unsafe-eval'",
@@ -38,7 +38,6 @@ export const serveWebViewer = (http: Express, root = DEFAULT_ROOT): void => {
     response.sendFile('watch.html', { root, cacheControl: false });
   };
 
-  http.get('/', (_request, response) => response.redirect('/watch'));
   http.get(['/watch', '/watch/:roomCode', '/call', '/call/:roomCode'], (_request, response) => sendPage(response));
   // Instalar na tela inicial: o manifesto e os ícones têm sempre o mesmo nome, então valem por um dia só.
   // O cabeçalho vai à mão porque o padrão deste servidor é não guardar nada, e `maxAge` não passa por cima dele.
