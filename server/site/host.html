@@ -44,6 +44,8 @@
           <select id="cap"><option value="0">Sem teto</option><option value="4">4 Mbps</option><option value="8">8 Mbps</option><option value="15">15 Mbps</option><option value="25">25 Mbps</option></select>
         </label>
         </div>
+        <label class="check"><input id="auto-start" type="checkbox" aria-describedby="auto-help" />Entrar sem eu aceitar</label>
+        <p id="auto-help" class="muted">Ligado, qualquer pessoa com o código vê sua tela. Sem isso, você aceita uma por uma.</p>
         <label class="check"><input id="audio" type="checkbox" checked /><span id="audio-label">Enviar o som</span></label>
         <p id="audio-help" class="muted">O navegador captura o som da aba ou do sistema que você escolher. Para separar o som do Discord sem eco (WASAPI), use o <a href="/download">app para Windows</a>.</p>
         <button id="start" class="btn primary" type="submit">Escolher a tela e transmitir</button>
@@ -59,7 +61,7 @@
             <button id="lock" class="btn" type="button">Trancar sala</button>
           </div>
           <img id="qr" alt="QR Code do link para assistir" hidden />
-          <label class="check"><input id="auto" type="checkbox" />Entrada automática (só com senha)</label>
+          <label class="check"><input id="auto" type="checkbox" />Entrar sem eu aceitar</label>
           <ul id="requests" class="people" aria-live="polite"></ul>
         </section>
         <section class="panel stage">
