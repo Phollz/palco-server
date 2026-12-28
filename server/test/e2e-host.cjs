@@ -90,6 +90,23 @@ const video = (page) => page.evaluate(() => [...document.querySelectorAll('video
 
     await host.click('#stop');
     await until('parar volta ao formulário', async () => host.locator('#setup').isVisible());
+
+    // Entrada automática, sem senha: só o código basta.
+    const old = await host.locator('#code').innerText();
+    await host.fill('#password', '');
+    await host.check('#auto-start');
+    await host.click('#start');
+    await until('nova sala', async () => {
+      const next = await host.locator('#code').innerText();
+      return /^\w{4}-\w{4}$/.test(next) && next !== old;
+    });
+    assert.equal(await host.locator('#auto').isChecked(), true);
+    await viewer.goto(`${URL_}/watch/${await host.locator('#code').innerText()}`);
+    await viewer.locator('input[id$=nickname]').fill('Direto');
+    await viewer.locator('button[type=submit]').click();
+    await until('entra sem ninguém aceitar', async () => ((await video(viewer))?.w ?? 0) > 0);
+    assert.equal(await host.getByRole('button', { name: 'Aceitar' }).count(), 0);
+    await host.click('#stop');
     assert.deepEqual(errors, []);
     console.log('ok - sem erros no console');
   } finally {

@@ -88,7 +88,6 @@ const render = (state: HostState): void => {
   byId('pause').textContent = state.paused ? 'Retomar' : 'Pausar';
   byId('lock').textContent = state.locked ? 'Destrancar sala' : 'Trancar sala';
   input('auto').checked = state.autoApprove;
-  input('auto').disabled = !state.hasPassword;
   byId('upload').textContent = `${state.uploadMbps.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} Mbps de envio`;
 
   if (changed('requests', state.room.requests)) {
@@ -149,6 +148,7 @@ const start = async (): Promise<void> => {
       preset: select('preset').value as PresetId,
       motion: select('mode').value === 'motion',
       capMbps: Number(select('cap').value),
+      autoApprove: input('auto-start').checked,
     },
     stream,
     render,

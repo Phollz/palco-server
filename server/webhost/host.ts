@@ -5,7 +5,7 @@ import { emptyRoom, reduce, type RoomAction, type RoomState } from './core/room.
 import type { Emoji } from './core/sas.js';
 import { Peer, type Video } from './peer.js';
 
-export type HostOptions = { nickname: string; password: string | null; maxViewers: number; preset: PresetId; motion: boolean; capMbps: number };
+export type HostOptions = { nickname: string; password: string | null; maxViewers: number; preset: PresetId; motion: boolean; capMbps: number; autoApprove: boolean };
 
 export type HostState = {
   phase: 'starting' | 'live' | 'ended';
@@ -14,7 +14,6 @@ export type HostState = {
   paused: boolean;
   locked: boolean;
   autoApprove: boolean;
-  hasPassword: boolean;
   online: boolean;
   chat: ChatEntry[];
   emojis: Record<string, Emoji[]>;
@@ -60,8 +59,8 @@ export class Host {
     private readonly server: string = location.origin,
   ) {
     this.state = {
-      phase: 'starting', code: '', room: emptyRoom(options.maxViewers), paused: false, locked: false, autoApprove: false,
-      hasPassword: options.password !== null, online: true, chat: [], emojis: {}, uploadMbps: 0, notice: '',
+      phase: 'starting', code: '', room: emptyRoom(options.maxViewers), paused: false, locked: false, autoApprove: options.autoApprove,
+      online: true, chat: [], emojis: {}, uploadMbps: 0, notice: '',
     };
     this.watchStream();
     this.connect();
@@ -118,9 +117,9 @@ export class Host {
     this.send({ type: 'set-locked', locked });
   }
 
-  /** Só com senha: sem ela, qualquer um com o código entraria sem você ver. */
+  /** Ligada, quem tiver o código (e a senha, se houver) entra sem esperar. */
   setAutoApprove(on: boolean): void {
-    this.patch({ autoApprove: on && this.state.hasPassword });
+    this.patch({ autoApprove: on });
     if (this.state.autoApprove) for (const { id } of this.state.room.requests) this.approve(id);
   }
 
