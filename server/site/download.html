@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#090a0f" />
+    <title>Baixar o Palco</title>
+    <link rel="icon" type="image/svg+xml" href="/icons/palco.svg" />
+    <link rel="stylesheet" href="/site/site.css" />
+    <script type="module" src="/site/js/webhost/download.js"></script>
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="/"><img src="/icons/palco.svg" alt="" width="24" height="24" />Palco</a>
+      <nav aria-label="Principal">
+        <a href="/">Início</a>
+        <a href="/download" aria-current="page">Baixar App</a>
+      </nav>
+    </header>
+    <main>
+      <h1>Baixar o Palco</h1>
+      <p class="lead">O app faz o que o navegador não consegue: som sem o eco do Discord (WASAPI), atalhos globais, Auto App Veil, avisos por cima do jogo e chamada em segundo plano.</p>
+
+      <section aria-labelledby="windows-title">
+        <h2 id="windows-title">Windows (64 bits)</h2>
+        <div class="cards two">
+          <section class="card" id="installer">
+            <p class="badge">Recomendada</p>
+            <h3>Versão Instalável (.exe)</h3>
+            <p>Instala normalmente no Windows (sem precisar de permissão de administrador), cria atalhos no Menu Iniciar/Área de Trabalho, recebe atualizações automáticas e ativa links diretos <code>palco://</code>.</p>
+            <p class="muted">Ideal para: quem vai usar o Palco no dia a dia no próprio PC.</p>
+            <p class="muted" data-meta></p>
+            <a class="btn primary" data-download aria-disabled="true" rel="noopener">Em breve</a>
+          </section>
+          <section class="card" id="portable">
+            <p class="badge">Sem Instalação</p>
+            <h3>Versão Portátil (.exe / .zip)</h3>
+            <p>Não instala nada no Windows nem cria registros no sistema: basta abrir o arquivo direto de qualquer pasta ou pendrive. Não possui atualização automática nem registro fixo de links <code>palco://</code>.</p>
+            <p class="muted">Ideal para: testar rápido sem instalar ou usar em outro computador.</p>
+            <p class="muted" data-meta></p>
+            <a class="btn primary" data-download aria-disabled="true" rel="noopener">Em breve</a>
+          </section>
+        </div>
+        <table>
+          <caption>Qual escolher?</caption>
+          <thead><tr><td></td><th scope="col">Instalável</th><th scope="col">Portátil</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Instalação</th><td>Sim, sem administrador</td><td>Nenhuma</td></tr>
+            <tr><th scope="row">Atualização automática</th><td>Sim</td><td>Não</td></tr>
+            <tr><th scope="row">Links <code>palco://</code></th><td>Sim</td><td>Não</td></tr>
+            <tr><th scope="row">Melhor uso</th><td>Seu PC, todo dia</td><td>Testar ou PC de outra pessoa</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section aria-labelledby="android-title">
+        <h2 id="android-title">Android</h2>
+        <div>
+          <section class="card" id="android">
+            <p class="badge">ARM64 · Android 10+</p>
+            <h3>App Android (.apk)</h3>
+            <p>Assista transmissões com zoom de dois dedos, faça chamadas de voz com a tela bloqueada e transmita a tela do celular com o som da chamada removido.</p>
+            <p class="muted" data-meta></p>
+            <a class="btn primary" data-download aria-disabled="true" rel="noopener">Em breve</a>
+          </section>
+        </div>
+      </section>
+
+      <details>
+        <summary>O Windows ou o Android mostrou um aviso?</summary>
+        <p><strong>Windows SmartScreen:</strong> aparece com programas pouco conhecidos. Clique em <em>Mais informações</em> e depois em <em>Executar assim mesmo</em>.</p>
+        <p><strong>Android:</strong> ao abrir o .apk, permita <em>Instalar apps desconhecidos</em> para o navegador que baixou o arquivo.</p>
+      </details>
+    </main>
+  </body>
+</html>

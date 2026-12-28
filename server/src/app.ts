@@ -3,6 +3,7 @@ import { isIP } from 'node:net';
 import express, { type ErrorRequestHandler } from 'express';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { Config } from './config.js';
+import { createDownloads, type Downloads } from './downloads.js';
 import { buildIceServers } from './ice.js';
 import { silentLogger, type Logger } from './log.js';
 import {
@@ -11,6 +12,7 @@ import {
 } from './protocol.js';
 import { RateLimiter } from './rate-limit.js';
 import { approvedCount, audience, canSee, checkPassword, MAX_PENDING, MAX_PENDING_PER_IP, newId, newToken, pendingCount, remember, RoomStore, type Room } from './rooms.js';
+import { serveSite } from './site.js';
 import { serveWebViewer } from './web-viewer.js';
 
 const MINUTE = 60_000;
@@ -45,6 +47,8 @@ export type AppOptions = {
   fetcher?: typeof fetch;
   /** Pasta com o Viewer Web compilado. */
   webRoot?: string;
+  /** De onde vêm os links da aba Baixar App. */
+  downloads?: () => Promise<Downloads>;
 };
 
 /** O lugar de uma pessoa em uma sala. Sobrevive a uma queda de conexão, por um prazo. */
@@ -157,6 +161,7 @@ export const createApp = (config: Config, options: AppOptions = {}): App => {
     if (!body.hasTurn && session.ice === issued) session.ice = undefined;
     response.json(body);
   });
+  serveSite(http, options.downloads ?? createDownloads(process.env));
   serveWebViewer(http, options.webRoot);
   http.use((_request, response) => {
     response.status(404).json({ error: 'not-found' });
